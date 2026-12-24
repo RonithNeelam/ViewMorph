@@ -94,7 +94,8 @@ main.o: /Users/ronithneelam/development/ViewMorph/3ds/src/main.c \
  /opt/devkitpro/libctru/include/3ds/romfs.h \
  /opt/devkitpro/libctru/include/3ds/font.h \
  /opt/devkitpro/libctru/include/3ds/gdbhio_dev.h \
- /opt/devkitpro/libctru/include/3ds/3dslink.h
+ /opt/devkitpro/libctru/include/3ds/3dslink.h \
+ /opt/devkitpro/libctru/include/arpa/inet.h
 /opt/devkitpro/libctru/include/3ds.h:
 /opt/devkitpro/libctru/include/3ds/types.h:
 /opt/devkitpro/libctru/include/3ds/result.h:
@@ -191,3 +192,4 @@ main.o: /Users/ronithneelam/development/ViewMorph/3ds/src/main.c \
 /opt/devkitpro/libctru/include/3ds/font.h:
 /opt/devkitpro/libctru/include/3ds/gdbhio_dev.h:
 /opt/devkitpro/libctru/include/3ds/3dslink.h:
+/opt/devkitpro/libctru/include/arpa/inet.h:
