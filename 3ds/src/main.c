@@ -9,14 +9,20 @@
 #include <sys/socket.h>
 #include <netinet/in.h>
 #include <arpa/inet.h>
+#include <poll.h>
 #include <unistd.h>
 
 // --------------------------------------------------
 // CONFIGURATION
 // --------------------------------------------------
 
-#define MAC_IP "10.1.10.50"
 #define MAC_PORT 5001
+
+// Automatic discovery of the Mac (must match receiver.py).
+#define DISCOVERY_PORT 5002
+#define DISCOVERY_REQUEST "VIEWMORPH_DISCOVER"
+#define DISCOVERY_REPLY "VIEWMORPH_HERE"
+#define DISCOVERY_TIMEOUT_MS 1000
 
 #define CAMERA_WIDTH 400
 #define CAMERA_HEIGHT 240
@@ -116,22 +122,102 @@ static int send_all(int sock, const void *data, size_t size)
     return 0;
 }
 
+// Broadcasts a request on the local network and waits for receiver.py
+// to answer. The Mac's IP is the address the answer came from.
+// Retries until the Mac is found or START is pressed.
+static int find_mac_ip(struct in_addr *macAddress)
+{
+    int sock = socket(AF_INET, SOCK_DGRAM, IPPROTO_IP);
+    if (sock < 0) {
+        printf("Discovery socket error: %d\n", errno);
+        return -1;
+    }
+
+    struct sockaddr_in local;
+    memset(&local, 0, sizeof(local));
+    local.sin_family = AF_INET;
+    local.sin_port = htons(DISCOVERY_PORT);
+    local.sin_addr.s_addr = htonl(INADDR_ANY);
+
+    if (bind(sock, (struct sockaddr *)&local, sizeof(local)) < 0) {
+        printf("Discovery bind error: %d\n", errno);
+        close(sock);
+        return -1;
+    }
+
+    struct sockaddr_in target;
+    memset(&target, 0, sizeof(target));
+    target.sin_family = AF_INET;
+    target.sin_port = htons(DISCOVERY_PORT);
+
+    // Use this network's broadcast address, which changes with the network.
+    if (SOCU_GetIPInfo(NULL, NULL, &target.sin_addr) != 0) {
+        target.sin_addr.s_addr = htonl(INADDR_BROADCAST);
+    }
+
+    printf("Searching for Mac...\n");
+    printf("Press START to cancel.\n");
+
+    int found = -1;
+
+    while (aptMainLoop()) {
+        hidScanInput();
+        if (hidKeysDown() & KEY_START) {
+            break;
+        }
+
+        if (sendto(sock, DISCOVERY_REQUEST, strlen(DISCOVERY_REQUEST), 0,
+                   (struct sockaddr *)&target, sizeof(target)) < 0) {
+            printf("Discovery send error: %d\n", errno);
+            svcSleepThread(1000000000ULL);
+            continue;
+        }
+
+        struct pollfd waiting = { .fd = sock, .events = POLLIN, .revents = 0 };
+
+        if (poll(&waiting, 1, DISCOVERY_TIMEOUT_MS) <= 0) {
+            continue;
+        }
+
+        char reply[64];
+        struct sockaddr_in sender;
+        socklen_t senderLength = sizeof(sender);
+
+        ssize_t length = recvfrom(sock, reply, sizeof(reply) - 1, 0,
+                                  (struct sockaddr *)&sender, &senderLength);
+        if (length <= 0) {
+            continue;
+        }
+
+        reply[length] = '\0';
+
+        if (strcmp(reply, DISCOVERY_REPLY) == 0) {
+            *macAddress = sender.sin_addr;
+            printf("Found Mac at %s\n", inet_ntoa(sender.sin_addr));
+            found = 0;
+            break;
+        }
+    }
+
+    close(sock);
+    return found;
+}
+
 static int connect_to_mac(void)
 {
     struct sockaddr_in server;
-
-    connection = socket(AF_INET, SOCK_STREAM, IPPROTO_IP);
-    if (connection < 0) {
-        printf("Socket error: %d\n", errno);
-        return -1;
-    }
 
     memset(&server, 0, sizeof(server));
     server.sin_family = AF_INET;
     server.sin_port = htons(MAC_PORT);
 
-    if (inet_aton(MAC_IP, &server.sin_addr) == 0) {
-        printf("Invalid Mac IP.\n");
+    if (find_mac_ip(&server.sin_addr) < 0) {
+        return -1;
+    }
+
+    connection = socket(AF_INET, SOCK_STREAM, IPPROTO_IP);
+    if (connection < 0) {
+        printf("Socket error: %d\n", errno);
         return -1;
     }
 

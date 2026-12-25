@@ -1,4 +1,3 @@
-
 import socket
 import struct
 import threading
@@ -13,6 +12,11 @@ from vision.detector import ObjectDetector
 
 HOST = "0.0.0.0"
 PORT = 5001
+
+# Automatic discovery (must match main.c).
+DISCOVERY_PORT = 5002
+DISCOVERY_REQUEST = b"VIEWMORPH_DISCOVER"
+DISCOVERY_REPLY = b"VIEWMORPH_HERE"
 
 WIDTH = 200
 HEIGHT = 120
@@ -33,6 +37,24 @@ latest_frame = None
 latest_detections = []
 
 detector = None
+
+
+def discovery_worker():
+    """Answer the 3DS when it searches the network for this Mac."""
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        sock.bind((HOST, DISCOVERY_PORT))
+
+        while not stop_event.is_set():
+            try:
+                message, address = sock.recvfrom(64)
+
+                if message == DISCOVERY_REQUEST:
+                    sock.sendto(DISCOVERY_REPLY, address)
+
+            except OSError as error:
+                print("Discovery error:", error)
+                time.sleep(1)
 
 
 def receive_exactly(connection, size):
@@ -293,6 +315,13 @@ def main():
 
     server.bind((HOST, PORT))
     server.listen(1)
+
+    # Daemon thread: it must not keep the program open on exit.
+    threading.Thread(
+        target=discovery_worker,
+        name="discovery",
+        daemon=True
+    ).start()
 
     print(f"Listening on port {PORT}...")
     print("Waiting for Nintendo 3DS...")
