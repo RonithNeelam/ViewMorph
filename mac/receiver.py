@@ -187,10 +187,10 @@ def detector_worker():
 def draw_detections(frame, detections):
     for detection in detections:
 
-        x1, y1, x2, y2 = detection["bbox"]
+        x1, y1, x2, y2 = detection.bbox
 
-        label = detection["label"]
-        confidence = detection["confidence"]
+        label = detection.label
+        confidence = detection.confidence
 
         # Scale coordinates to display resolution.
         x1 = int(x1 * DISPLAY_WIDTH / WIDTH)
