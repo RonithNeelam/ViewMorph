@@ -15,6 +15,8 @@ from vision.config import (
     PIPELINE_CONFIG
 )
 
+from vision.measurements import PipelineMeasurements
+
 
 HOST = "0.0.0.0"
 PORT = 5001
@@ -46,6 +48,8 @@ latest_frame = None
 latest_detections = []
 
 detector = None
+
+measurements = PipelineMeasurements()
 
 frame_counter = 0
 
@@ -135,15 +139,22 @@ def receiver_worker(connection):
                 break
 
             frame_counter += 1
+            decode_start = time.perf_counter()
+
+            decoded_image = decode_rgb565(
+                frame_data,
+                WIDTH,
+                HEIGHT
+            )
+
+            decode_time = time.perf_counter() - decode_start
+
+            measurements.record("Frame Decoding", decode_time)
 
             frame = Frame(
                 frame_id=frame_counter,
                 timestamp=time.perf_counter(),
-                image=decode_rgb565(
-                    frame_data,
-                    WIDTH,
-                    HEIGHT
-                )
+                image=decoded_image
             )
 
             publish_frame(frame)
@@ -157,9 +168,11 @@ def receiver_worker(connection):
                 fps = fps_frames / elapsed
 
                 print(
-                    f"Receiving FPS: {fps:.2f} | "
-                    f"Total frames: {received_count}"
+                    f"Detection FPS: {fps:.2f} | "
+                    f"Total processed: {received_count}"
                 )
+
+                print(measurements.format_report())
 
                 fps_frames = 0
                 fps_start = time.perf_counter()
@@ -193,8 +206,14 @@ def detector_worker():
         except queue.Empty:
             continue
 
+        inference_start = time.perf_counter()
+
         detections = detector.detect(frame.image)
 
+        inference_time = time.perf_counter() - inference_start
+
+        measurements.record("YOLO Inference", inference_time)
+        
         with state_lock:
             latest_detections = detections
 
@@ -271,6 +290,8 @@ def display_loop():
 
         if frame is not None:
 
+            display_start = time.perf_counter()
+
             display_frame = cv2.resize(
                 frame,
                 (DISPLAY_WIDTH, DISPLAY_HEIGHT),
@@ -281,6 +302,10 @@ def display_loop():
                 display_frame,
                 detections
             )
+
+            display_time = time.perf_counter() - display_start
+
+            measurements.record("Display Preparation", display_time)
 
             display_frames += 1
             elapsed = time.perf_counter() - fps_start
