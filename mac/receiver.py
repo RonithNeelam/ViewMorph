@@ -8,6 +8,7 @@ import cv2
 
 from vision.detector import ObjectDetector
 from vision.preprocessor import decode_rgb565
+from vision.models import Frame
 
 HOST = "0.0.0.0"
 PORT = 5001
@@ -36,6 +37,8 @@ latest_frame = None
 latest_detections = []
 
 detector = None
+
+frame_counter = 0
 
 
 def discovery_worker():
@@ -74,11 +77,11 @@ def publish_frame(frame):
     global latest_frame
 
     with state_lock:
-        latest_frame = frame.copy()
+        latest_frame = frame.image.copy()
 
     # Replace old pending inference frames.
     try:
-        inference_queue.put_nowait(frame.copy())
+        inference_queue.put_nowait(frame)
 
     except queue.Full:
         try:
@@ -87,7 +90,7 @@ def publish_frame(frame):
             pass
 
         try:
-            inference_queue.put_nowait(frame.copy())
+            inference_queue.put_nowait(frame)
         except queue.Full:
             pass
 
@@ -96,6 +99,8 @@ def receiver_worker(connection):
     received_count = 0
     fps_frames = 0
     fps_start = time.perf_counter()
+    global frame_counter
+
 
     try:
         while not stop_event.is_set():
@@ -119,7 +124,17 @@ def receiver_worker(connection):
             if frame_data is None:
                 break
 
-            frame = decode_rgb565(frame_data, WIDTH, HEIGHT)
+            frame_counter += 1
+            
+            frame = Frame(
+                frame_id=frame_counter,
+                timestamp=time.perf_counter(),
+                image=decode_rgb565(
+                    frame_data,
+                    WIDTH,
+                    HEIGHT
+                )
+            )
 
             publish_frame(frame)
 
@@ -138,6 +153,12 @@ def receiver_worker(connection):
 
                 fps_frames = 0
                 fps_start = time.perf_counter()
+
+            if frame_counter % 30 == 0:
+                print(
+                    f"Frame ID: {frame.frame_id} | "
+                    f"Timestamp: {frame.timestamp:.3f}"
+                )
 
     except (ConnectionError, OSError) as error:
         if not stop_event.is_set():
@@ -162,7 +183,7 @@ def detector_worker():
         except queue.Empty:
             continue
 
-        detections = detector.detect(frame)
+        detections = detector.detect(frame.image)
 
         with state_lock:
             latest_detections = detections
