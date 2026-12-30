@@ -5,10 +5,9 @@ import queue
 import time
 
 import cv2
-import numpy as np
 
 from vision.detector import ObjectDetector
-
+from vision.preprocessor import decode_rgb565
 
 HOST = "0.0.0.0"
 PORT = 5001
@@ -71,21 +70,6 @@ def receive_exactly(connection, size):
     return data
 
 
-def decode_frame(data):
-    pixels = np.frombuffer(data, dtype="<u2")
-    pixels = pixels.reshape((HEIGHT, WIDTH))
-
-    red = (pixels & 0x1F).astype(np.uint8)
-    green = ((pixels >> 5) & 0x3F).astype(np.uint8)
-    blue = ((pixels >> 11) & 0x1F).astype(np.uint8)
-
-    red = (red << 3) | (red >> 2)
-    green = (green << 2) | (green >> 4)
-    blue = (blue << 3) | (blue >> 2)
-
-    return np.dstack((red, green, blue))
-
-
 def publish_frame(frame):
     global latest_frame
 
@@ -135,7 +119,7 @@ def receiver_worker(connection):
             if frame_data is None:
                 break
 
-            frame = decode_frame(frame_data)
+            frame = decode_rgb565(frame_data, WIDTH, HEIGHT)
 
             publish_frame(frame)
 
