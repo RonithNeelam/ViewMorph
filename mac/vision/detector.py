@@ -1,19 +1,25 @@
+
 from ultralytics import YOLO
+
 from vision.models import Detection
+from vision.config import DETECTION_CONFIG
 
 
 class ObjectDetector:
-    def __init__(self, model_path="yolo11n.pt"):
+    def __init__(self, config=DETECTION_CONFIG):
         print("Loading YOLO model...")
-        self.model = YOLO(model_path)
+
+        self.config = config
+        self.model = YOLO(config.model_path)
+
         print("YOLO model loaded!")
 
     def detect(self, frame):
         results = self.model.predict(
             source=frame,
-            imgsz=320,
-            conf=0.35,
-            verbose=False
+            imgsz=self.config.image_size,
+            conf=self.config.confidence,
+            verbose=self.config.verbose
         )
 
         detections = []

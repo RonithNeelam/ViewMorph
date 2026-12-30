@@ -1,3 +1,4 @@
+
 import socket
 import struct
 import threading
@@ -9,6 +10,11 @@ import cv2
 from vision.detector import ObjectDetector
 from vision.preprocessor import decode_rgb565
 from vision.models import Frame
+from vision.config import (
+    FRAME_CONFIG,
+    PIPELINE_CONFIG
+)
+
 
 HOST = "0.0.0.0"
 PORT = 5001
@@ -18,17 +24,20 @@ DISCOVERY_PORT = 5002
 DISCOVERY_REQUEST = b"VIEWMORPH_DISCOVER"
 DISCOVERY_REPLY = b"VIEWMORPH_HERE"
 
-WIDTH = 200
-HEIGHT = 120
+WIDTH = FRAME_CONFIG.width
+HEIGHT = FRAME_CONFIG.height
 FRAME_SIZE = WIDTH * HEIGHT * 2
 
-DISPLAY_WIDTH = 400
-DISPLAY_HEIGHT = 240
+DISPLAY_WIDTH = FRAME_CONFIG.display_width
+DISPLAY_HEIGHT = FRAME_CONFIG.display_height
+
 
 stop_event = threading.Event()
 
 # One pending frame for YOLO.
-inference_queue = queue.Queue(maxsize=1)
+inference_queue = queue.Queue(
+    maxsize=PIPELINE_CONFIG.inference_queue_size
+)
 
 # Shared state for the display and detector.
 state_lock = threading.Lock()
@@ -43,6 +52,7 @@ frame_counter = 0
 
 def discovery_worker():
     """Answer the 3DS when it searches the network for this Mac."""
+
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
         sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         sock.bind((HOST, DISCOVERY_PORT))
@@ -99,8 +109,8 @@ def receiver_worker(connection):
     received_count = 0
     fps_frames = 0
     fps_start = time.perf_counter()
-    global frame_counter
 
+    global frame_counter
 
     try:
         while not stop_event.is_set():
@@ -125,7 +135,7 @@ def receiver_worker(connection):
                 break
 
             frame_counter += 1
-            
+
             frame = Frame(
                 frame_id=frame_counter,
                 timestamp=time.perf_counter(),
@@ -143,7 +153,7 @@ def receiver_worker(connection):
 
             elapsed = time.perf_counter() - fps_start
 
-            if elapsed >= 2.0:
+            if elapsed >= PIPELINE_CONFIG.fps_report_interval:
                 fps = fps_frames / elapsed
 
                 print(
@@ -193,7 +203,7 @@ def detector_worker():
 
         elapsed = time.perf_counter() - fps_start
 
-        if elapsed >= 2.0:
+        if elapsed >= PIPELINE_CONFIG.fps_report_interval:
             fps = fps_frames / elapsed
 
             print(
@@ -305,7 +315,7 @@ def main():
 
     print("Initializing ViewMorph...")
 
-    detector = ObjectDetector("yolo11n.pt")
+    detector = ObjectDetector()
 
     server = socket.socket(
         socket.AF_INET,
